@@ -1,0 +1,6 @@
+# Force LF for scripts and makefiles (prevents Git for Windows from flipping to CRLF)
+*.sh text eol=lf
+*.mk text eol=lf
+Android.mk text eol=lf
+Application.mk text eol=lf
+*.gradle text eol=lf

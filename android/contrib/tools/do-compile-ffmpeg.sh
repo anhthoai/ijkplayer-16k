@@ -40,7 +40,7 @@ fi
 
 
 FF_BUILD_ROOT=`pwd`
-FF_ANDROID_PLATFORM=android-9
+FF_ANDROID_PLATFORM=android-16
 
 
 FF_BUILD_NAME=
@@ -201,12 +201,25 @@ mkdir -p $FF_PREFIX
 
 FF_TOOLCHAIN_TOUCH="$FF_TOOLCHAIN_PATH/touch"
 if [ ! -f "$FF_TOOLCHAIN_TOUCH" ]; then
+    TOOLCHAIN_ARCH="$FF_ARCH"
+    case "$FF_ARCH" in
+        armv7a|armv5) TOOLCHAIN_ARCH="arm" ;;
+    esac
+
     $ANDROID_NDK/build/tools/make-standalone-toolchain.sh \
         --force \
         $FF_MAKE_TOOLCHAIN_FLAGS \
-        --platform=$FF_ANDROID_PLATFORM \
-        --toolchain=$FF_TOOLCHAIN_NAME
+        --arch=$TOOLCHAIN_ARCH \
+        --platform=$FF_ANDROID_PLATFORM
     touch $FF_TOOLCHAIN_TOUCH;
+fi
+
+# Auto-fix Windows standalone toolchain: wrappers expect clang.exe/clang++.exe, but toolchain may only have clang90*.exe
+if [ ! -f "$FF_TOOLCHAIN_PATH/bin/clang.exe" ] && [ -f "$FF_TOOLCHAIN_PATH/bin/clang90.exe" ]; then
+    cp -f "$FF_TOOLCHAIN_PATH/bin/clang90.exe" "$FF_TOOLCHAIN_PATH/bin/clang.exe"
+fi
+if [ ! -f "$FF_TOOLCHAIN_PATH/bin/clang++.exe" ] && [ -f "$FF_TOOLCHAIN_PATH/bin/clang90++.exe" ]; then
+    cp -f "$FF_TOOLCHAIN_PATH/bin/clang90++.exe" "$FF_TOOLCHAIN_PATH/bin/clang++.exe"
 fi
 
 
@@ -217,7 +230,23 @@ echo "[*] check ffmpeg env"
 echo "--------------------"
 export PATH=$FF_TOOLCHAIN_PATH/bin/:$PATH
 #export CC="ccache ${FF_CROSS_PREFIX}-gcc"
-export CC="${FF_CROSS_PREFIX}-gcc"
+FF_API_LEVEL="${FF_ANDROID_PLATFORM#android-}"
+
+# NDK clang wrappers use special prefixes for some 32-bit archs.
+FF_CLANG_PREFIX="$FF_CROSS_PREFIX"
+case "$FF_ARCH" in
+    armv7a|armv5)
+        # e.g. armv7a-linux-androideabi16-clang
+        FF_CLANG_PREFIX="armv7a-linux-androideabi"
+    ;;
+    x86)
+        # e.g. i686-linux-android16-clang
+        FF_CLANG_PREFIX="i686-linux-android"
+    ;;
+esac
+
+export CC="${FF_CLANG_PREFIX}${FF_API_LEVEL}-clang"
+export CXX="${FF_CLANG_PREFIX}${FF_API_LEVEL}-clang++"
 export LD=${FF_CROSS_PREFIX}-ld
 export AR=${FF_CROSS_PREFIX}-ar
 export STRIP=${FF_CROSS_PREFIX}-strip
@@ -270,7 +299,7 @@ FF_CFG_FLAGS="$FF_CFG_FLAGS --prefix=$FF_PREFIX"
 # Advanced options (experts only):
 FF_CFG_FLAGS="$FF_CFG_FLAGS --cross-prefix=${FF_CROSS_PREFIX}-"
 FF_CFG_FLAGS="$FF_CFG_FLAGS --enable-cross-compile"
-FF_CFG_FLAGS="$FF_CFG_FLAGS --target-os=linux"
+FF_CFG_FLAGS="$FF_CFG_FLAGS --target-os=android"
 FF_CFG_FLAGS="$FF_CFG_FLAGS --enable-pic"
 # FF_CFG_FLAGS="$FF_CFG_FLAGS --disable-symver"
 
@@ -306,6 +335,8 @@ if [ -f "./config.h" ]; then
 else
     which $CC
     ./configure $FF_CFG_FLAGS \
+        --cc="$CC" \
+        --cxx="$CXX" \
         --extra-cflags="$FF_CFLAGS $FF_EXTRA_CFLAGS" \
         --extra-ldflags="$FF_DEP_LIBS $FF_EXTRA_LDFLAGS"
     make clean
@@ -390,3 +421,14 @@ for f in $FF_PREFIX/lib/pkgconfig/*.pc; do
     mysedi $f 's/-lswresample/-lijkffmpeg/g'
     mysedi $f 's/-lswscale/-lijkffmpeg/g'
 done
+
+
+
+
+
+
+
+
+
+
+
